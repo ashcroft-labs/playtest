@@ -1,0 +1,421 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Angold Atlas</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<link rel="stylesheet" href="vendor/leaflet.css">
+<style>
+  :root { --ink:#202124; --mute:#5f6368; --line:#dadce0; --blue:#1a73e8; --card:#fff; --shadow:0 1px 4px rgba(60,64,67,.3), 0 2px 8px rgba(60,64,67,.15); }
+  html, body { height:100%; margin:0; font:13px/1.4 "Segoe UI", Roboto, Arial, sans-serif; color:var(--ink); }
+  #map { position:absolute; inset:0; background:#aad3df; cursor:default; }
+  .card { background:var(--card); border-radius:10px; box-shadow:var(--shadow); }
+  #search { position:absolute; z-index:1000; top:12px; left:12px; width:360px; }
+  #search input { width:100%; box-sizing:border-box; border:0; outline:0; padding:13px 44px 13px 16px; font-size:15px; border-radius:10px; }
+  #search .x { position:absolute; right:10px; top:9px; width:26px; height:26px; border:0; background:none; font-size:18px; color:var(--mute); cursor:pointer; }
+  #results { max-height:50vh; overflow:auto; border-top:1px solid var(--line); display:none; }
+  #results div { padding:8px 16px; cursor:pointer; display:flex; gap:8px; align-items:baseline; }
+  #results div:hover, #results div.on { background:#f1f3f4; }
+  #results small { color:var(--mute); }
+  #side { position:absolute; z-index:999; top:70px; left:12px; width:360px; max-height:calc(100% - 130px); display:flex; flex-direction:column; overflow:hidden; }
+  #tabs { display:flex; border-bottom:1px solid var(--line); flex:none; }
+  #tabs button { flex:1; border:0; background:none; padding:10px 4px; font:inherit; font-weight:600; color:var(--mute); cursor:pointer; border-bottom:3px solid transparent; }
+  #tabs button.on { color:var(--blue); border-bottom-color:var(--blue); }
+  #tabs .fold { flex:none; width:36px; }
+  .pane { overflow:auto; padding:8px 0 10px; display:none; }
+  .pane.on { display:block; }
+  .lay { display:flex; align-items:center; gap:8px; padding:4px 16px; cursor:pointer; user-select:none; }
+  .lay:hover { background:#f6f7f8; }
+  .lay input { margin:0; }
+  .lay .sw { width:12px; height:12px; border-radius:50%; flex:none; border:1px solid rgba(0,0,0,.25); }
+  .lay .n { margin-left:auto; color:var(--mute); font-size:12px; }
+  h4 { margin:10px 16px 4px; font-size:11px; letter-spacing:.06em; text-transform:uppercase; color:var(--mute); }
+  .place { padding:5px 16px; cursor:pointer; display:flex; gap:8px; align-items:baseline; }
+  .place:hover { background:#f1f3f4; }
+  .place small { color:var(--mute); margin-left:auto; white-space:nowrap; }
+  .dot { display:inline-block; width:9px; height:9px; border-radius:50%; flex:none; }
+  #base { position:absolute; z-index:1000; left:386px; bottom:26px; display:flex; gap:8px; }
+  #base button { width:78px; height:78px; border-radius:10px; border:2px solid #fff; box-shadow:var(--shadow); cursor:pointer; background-size:cover; background-position:center; position:relative; padding:0; }
+  #base button.on { border-color:var(--blue); }
+  #base button span { position:absolute; left:0; right:0; bottom:0; padding:3px 0; background:rgba(0,0,0,.55); color:#fff; font-size:11px; border-radius:0 0 8px 8px; }
+  #read { position:absolute; z-index:1000; right:12px; bottom:8px; padding:5px 12px; font-size:12px; font-variant-numeric:tabular-nums; white-space:nowrap; }
+  #scale { position:absolute; z-index:1000; right:12px; bottom:44px; padding:4px 10px 6px; font-size:11px; }
+  #scale i { display:block; height:4px; border:2px solid #333; border-top:0; margin-top:2px; }
+  #tools { position:absolute; z-index:1000; right:12px; top:12px; display:flex; flex-direction:column; gap:8px; align-items:flex-end; }
+  #tools .row { display:flex; }
+  #tools button { border:0; background:#fff; width:36px; height:36px; font-size:18px; cursor:pointer; color:#444; }
+  #tools button:hover { background:#f1f3f4; }
+  #tools button.on { background:var(--blue); color:#fff; }
+  #tools .wide button { width:auto; padding:0 12px; font-size:13px; font-weight:600; border-radius:10px; }
+  #zoom { display:flex; flex-direction:column; overflow:hidden; }
+  #zoom button + button { border-top:1px solid var(--line); }
+  #msg { position:absolute; z-index:1000; top:12px; left:50%; transform:translateX(-50%); padding:8px 16px; display:none; font-weight:600; }
+  .lbl { white-space:nowrap; pointer-events:none; text-shadow:0 0 3px #fff, 0 0 3px #fff, 0 0 2px #fff, 0 0 2px #fff; transform:translate(-50%, -50%); position:absolute; }
+  .lbl.town { font-size:15px; font-weight:700; color:#3c2a1a; }
+  .lbl.cap { font-size:17px; font-weight:800; color:#5b1a1a; letter-spacing:.04em; }
+  .lbl.out { font-size:13px; font-weight:700; color:#4b3a2a; }
+  .lbl.poi { font-size:11.5px; font-weight:600; color:#333; transform:translate(-50%, 9px); }
+  .lbl.bld { font-size:10.5px; color:#3a3a3a; }
+  .lbl.reg { font-size:26px; font-weight:300; letter-spacing:.35em; color:rgba(40,40,40,.42); text-transform:uppercase; text-shadow:none; }
+  .lbl.road { font-size:10.5px; color:#5a4a3a; font-style:italic; }
+  .lbl.feat { font-size:11.5px; color:#1f5f7a; font-style:italic; font-weight:600; }
+  .lbl.site { font-size:11px; color:#777; font-style:italic; }
+  .lbl.lvl { font-size:11px; font-weight:800; color:#fff; text-shadow:none; background:#7b3fa0; border-radius:9px; padding:0 6px; }
+  .lbl.terr { font-size:12px; font-weight:700; color:#2c5e1e; letter-spacing:.08em; text-transform:uppercase; }
+  .leaflet-container img.leaflet-tile { mix-blend-mode: normal; }
+  .lbl.grid { font-size:10px; color:rgba(0,0,0,.5); text-shadow:none; transform:translate(3px, 2px); }
+  .pin { width:22px; height:22px; border-radius:50% 50% 50% 0; transform:translate(-50%, -100%) rotate(-45deg); transform-origin:50% 100%; border:1.5px solid #fff; box-shadow:0 1px 3px rgba(0,0,0,.5); position:absolute; left:0; top:0; margin-left:0; }
+  .pin b { display:block; transform:rotate(45deg); color:#fff; font-size:11px; text-align:center; line-height:20px; font-weight:800; }
+  .pin.ring { outline:3px solid var(--ring); outline-offset:1px; }
+  .leaflet-popup-content { margin:12px 14px; font:13px/1.45 "Segoe UI", Roboto, Arial, sans-serif; min-width:230px; }
+  .leaflet-popup-content h3 { margin:0 0 2px; font-size:16px; }
+  .leaflet-popup-content .k { color:var(--mute); font-size:12px; margin-bottom:6px; }
+  .leaflet-popup-content table { border-collapse:collapse; width:100%; }
+  .leaflet-popup-content td { padding:1px 0; vertical-align:top; }
+  .leaflet-popup-content td:first-child { color:var(--mute); padding-right:10px; white-space:nowrap; }
+  .leaflet-popup-content img { width:100%; border-radius:6px; margin-top:8px; display:block; cursor:zoom-in; }
+  .verdict { display:inline-block; padding:1px 8px; border-radius:9px; color:#fff; font-weight:700; font-size:11px; text-transform:uppercase; letter-spacing:.04em; }
+  .why { margin-top:6px; padding:6px 8px; background:#f6f7f8; border-radius:6px; }
+  #shot { position:absolute; inset:0; z-index:2000; background:rgba(0,0,0,.85); display:none; align-items:center; justify-content:center; cursor:zoom-out; }
+  #shot img { max-width:96%; max-height:96%; border-radius:6px; }
+  .legend { padding:2px 16px 6px 36px; color:var(--mute); font-size:12px; }
+  .legend span { display:inline-block; margin-right:10px; white-space:nowrap; }
+  #mine { padding-top:10px; }
+  .mvbar { display:flex; gap:6px; padding:2px 16px 8px; flex-wrap:wrap; }
+  .mvbar button { border:1px solid var(--line); background:#fff; border-radius:16px; padding:5px 11px; font:inherit; font-weight:600; color:#3c4043; cursor:pointer; }
+  .mvbar button:hover { background:#f1f3f4; }
+  .mvbar button.on { background:var(--blue); border-color:var(--blue); color:#fff; }
+  .mvbar.small button { font-weight:400; font-size:12px; padding:3px 9px; }
+  .mvhelp { padding:4px 16px 8px; color:var(--mute); font-size:12px; }
+  .mvv { display:flex; align-items:center; gap:8px; padding:6px 16px; cursor:pointer; }
+  .mvv:hover { background:#f6f7f8; }
+  .mvv.act { background:#e8f0fe; }
+  .mvv input { margin:0; flex:none; }
+  .mvv .nm { font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .mvv .n { margin-left:auto; color:var(--mute); font-size:12px; }
+  .mvv button { border:0; background:none; cursor:pointer; color:var(--mute); font:inherit; font-size:12px; padding:2px 6px; border-radius:6px; flex:none; }
+  .mvv button:hover { background:#dfe3e8; color:var(--ink); }
+  .mvact { border-left:3px solid var(--blue); margin:0 0 8px 16px; padding:8px 0 2px; }
+  .mvact .mvbar, .mvact .place, .mvact .mvhelp { padding-left:12px; }
+  .mvname { margin:0 16px 8px 12px; width:calc(100% - 28px); box-sizing:border-box; font:inherit; font-weight:600; padding:5px 8px; border:1px solid var(--line); border-radius:6px; }
+  .mvi.sel { background:#e8f0fe; }
+  .mvi .nm { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .mved { margin:2px 16px 8px 12px; padding:10px; background:#f6f7f8; border-radius:8px; display:grid; gap:8px; }
+  .mved label { display:grid; gap:3px; font-size:12px; color:var(--mute); }
+  .mved label.chk { display:flex; align-items:center; gap:6px; color:var(--ink); }
+  .mved label.chk input { margin:0; }
+  .mved input[type=text], .mved textarea, .mved select { font:inherit; padding:5px 7px; border:1px solid var(--line); border-radius:6px; box-sizing:border-box; width:100%; color:var(--ink); background:#fff; }
+  .mved textarea { min-height:56px; resize:vertical; }
+  .mved .sws, .mved .ics { display:flex; flex-wrap:wrap; gap:5px; align-items:center; }
+  .mved .sws button { width:22px; height:22px; border-radius:50%; border:2px solid #fff; box-shadow:0 0 0 1px rgba(0,0,0,.25); cursor:pointer; padding:0; }
+  .mved .sws button.on { box-shadow:0 0 0 2px var(--ink); }
+  .mved .sws input[type=color] { width:30px; height:26px; padding:0; border:0; background:none; cursor:pointer; }
+  .mved .ics button { width:28px; height:28px; border:1px solid var(--line); background:#fff; border-radius:6px; cursor:pointer; font-size:15px; padding:0; line-height:1; color:var(--ink); }
+  .mved .ics button.on { border-color:var(--blue); box-shadow:0 0 0 1px var(--blue); }
+  .mved .ics input[type=text] { width:54px; text-align:center; }
+  .mved .two { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  .mved .meta { font-size:12px; color:var(--ink); font-variant-numeric:tabular-nums; }
+  .mved .hint { font-size:11.5px; color:var(--mute); }
+  .mved .mvbar { padding:0; }
+  #mvlink input { width:calc(100% - 28px); margin:0 16px 8px 12px; box-sizing:border-box; font:12px monospace; padding:5px; border:1px solid var(--line); border-radius:6px; }
+  .mp { position:absolute; left:0; top:0; box-sizing:border-box; display:flex; align-items:center; justify-content:center; border:2px solid #fff; box-shadow:0 1px 4px rgba(0,0,0,.55); color:#fff; font-weight:800; line-height:1; cursor:pointer; }
+  .mp b { display:block; white-space:nowrap; }
+  .mp.tip { border-radius:50% 50% 50% 0; transform:rotate(-45deg); }
+  .mp.tip b { transform:rotate(45deg); }
+  .mp.round { border-radius:50%; }
+  .mp.square { border-radius:5px; }
+  .mp.on { outline:3px solid #1a73e8; outline-offset:2px; }
+  .vh { position:absolute; left:-7px; top:-7px; width:14px; height:14px; box-sizing:border-box; border-radius:50%; background:#fff; border:3px solid #1a73e8; box-shadow:0 1px 3px rgba(0,0,0,.5); cursor:move; }
+  .vh.mid { left:-5px; top:-5px; width:10px; height:10px; border-width:2px; opacity:.7; }
+  #toast { position:absolute; z-index:1500; left:50%; bottom:26px; transform:translateX(-50%); padding:8px 16px; display:none; font-weight:600; max-width:min(640px, 60vw); text-align:center; }
+</style>
+</head>
+<body>
+<div id="map"></div>
+<div id="search" class="card"><input id="q" placeholder="Search Angold: places, camps, roads, buildings" autocomplete="off"><button class="x" id="qx" title="Clear">×</button><div id="results"></div></div>
+<div id="side" class="card">
+  <div id="tabs"><button data-p="layers" class="on">Layers</button><button data-p="places">Places</button><button data-p="plan" id="tabplan" style="display:none">Proposal</button><button data-p="mine">My views</button><button class="fold" id="fold" title="Collapse">▾</button></div>
+  <div class="pane on" id="layers"></div>
+  <div class="pane" id="places"></div>
+  <div class="pane" id="plan"></div>
+  <div class="pane" id="mine"></div>
+</div>
+<div id="base"><button id="bmap" class="on"><span>Map</span></button><button id="bsat"><span>Satellite</span></button></div>
+<div id="tools">
+  <div id="zoom" class="card"><button id="zin" title="Zoom in">+</button><button id="zout" title="Zoom out">−</button></div>
+  <div class="row wide"><button id="measure" class="card" title="Click points to measure a route; double-click to finish">📏 Measure</button></div>
+  <div class="row wide"><button id="home" class="card" title="Show all of Southern Angold">Angold</button></div>
+</div>
+<div id="msg" class="card"></div>
+<div id="scale" class="card"><span id="scl">100 m</span><i id="scb"></i></div>
+<div id="read" class="card">move over the map</div>
+<div id="toast" class="card"></div>
+<div id="shot"><img alt=""></div>
+<script src="vendor/leaflet.js"></script>
+<script src="data.js"></script>
+<script src="height.js"></script>
+<script src="views.js" onerror="window.ATLAS_VIEWS={}"></script>
+<script src="proposals.js" onerror="window.PROPOSALS=null"></script>
+<script src="published.js" onerror="window.ATLAS_PUBLISHED=[]"></script>
+<script>
+"use strict";
+const HASH0 = location.hash; window.MVTAIL = (HASH0.match(/&v=[dj]\.[\w-]+/) || [""])[0];   // a shared view rides in the address until it is saved or dismissed
+const A = window.ATLAS, VIEWS = window.ATLAS_VIEWS || {}, PLAN = window.PROPOSALS || null;
+const ll = (x, z) => L.latLng(-z, x);
+const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const nice = s => String(s || "").replace(/_/g, " ").replace(/\b\w/g, c => c.toUpperCase());
+const W = A.window, BOUNDS = L.latLngBounds(ll(W[0], W[3]), ll(W[2], W[1]));
+const map = L.map("map", {crs: L.CRS.Simple, minZoom: -3, maxZoom: 5, zoomSnap: 0.25, zoomDelta: 0.75, wheelPxPerZoomLevel: 90,
+  attributionControl: false, zoomControl: false, preferCanvas: true, maxBounds: BOUNDS.pad(0.25), doubleClickZoom: false});
+(function () { const init = L.GridLayer.prototype._initTile; L.GridLayer.include({_initTile: function (tile) { init.call(this, tile); const t = this.getTileSize(); tile.style.width = t.x + 1 + "px"; tile.style.height = t.y + 1 + "px"; }}); })();
+// Each pane draws on its own canvas and only the top canvas hears the mouse, so roads, buildings and boundaries under it never got a click.
+// The canvas that hears the mouse now asks every canvas, top pane first, what lies under the pointer.
+(function () {
+  const under = (self, point, e) => { const all = Object.values(self._map._paneRenderers || {}).filter(r => r instanceof L.Canvas && r._map && r._container).sort((a, b) => (+b.getPane().style.zIndex || 0) - (+a.getPane().style.zIndex || 0));
+    for (const r of all.length ? all : [self]) { let hit = null; for (let o = r._drawFirst; o; o = o.next) { const l = o.layer; if (l.options.interactive && l._containsPoint(point) && (!e || !(e.type === "click" || e.type === "preclick") || !self._map._draggableMoved(l))) hit = l; } if (hit) return hit; } return null; };
+  L.Canvas.include({
+    _onClick: function (e) { const hit = under(this, this._map.mouseEventToLayerPoint(e), e); this._fireEvent(hit ? [hit] : false, e); },
+    _handleMouseHover: function (e, point) { if (this._mouseHoverThrottled) return; const hit = under(this, point, null);
+      if (hit !== this._hoveredLayer) { this._handleMouseOut(e); if (hit) { L.DomUtil.addClass(this._container, "leaflet-interactive"); this._fireEvent([hit], e, "mouseover"); this._hoveredLayer = hit; } }
+      this._fireEvent(this._hoveredLayer ? [this._hoveredLayer] : false, e);
+      this._mouseHoverThrottled = true; setTimeout(() => { this._mouseHoverThrottled = false; }, 32); }});
+})();
+const BLANK = "data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==";
+const terrain = L.tileLayer("tiles/terrain/{z}/{x}_{y}.jpg", {minZoom: -3, maxZoom: 5, minNativeZoom: -3, maxNativeZoom: 1, bounds: BOUNDS, errorTileUrl: BLANK}).addTo(map);
+const sat = L.tileLayer("tiles/sat/{z}/{x}_{y}.jpg", {minZoom: -3, maxZoom: 5, minNativeZoom: -3, maxNativeZoom: 3, bounds: BOUNDS, errorTileUrl: BLANK});
+for (const [name, z] of [["areas", 410], ["lines", 420], ["shapes", 430], ["dots", 440], ["labels", 650]]) { map.createPane(name).style.zIndex = z; }
+map.getPane("labels").style.pointerEvents = "none";
+
+// ---------- height and level readouts
+const HG = window.ATLAS_H; let HA = null;
+if (HG) { const bin = atob(HG.b64), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i); HA = new Uint16Array(u8.buffer); }
+function heightAt(x, z) { if (!HA) return null; const c = Math.floor((x - HG.ox) / HG.cell), r = Math.floor((z - HG.oz) / HG.cell); if (c < 0 || r < 0 || c >= HG.w || r >= HG.h) return null; return HA[r * HG.w + c] / 10; }
+function levelAt(x, z) { let n = 0, d = 0; for (const a of A.level_anchors) { const q = Math.hypot(x - a.x, z - a.z); if (q < 0.5) return a.level; const w = Math.pow(q, -3); n += w * a.level; d += w; } return Math.max(1, Math.round(n / d)); }
+function zoneAt(x, z) { let best = null, bd = 1e9; for (const a of A.level_anchors) { const q = Math.hypot(x - a.x, z - a.z); if (q < bd) { bd = q; best = a; } } return best ? best.label : ""; }
+function inPoly(x, z, poly) { let c = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const a = poly[i], b = poly[j]; if ((a[1] > z) !== (b[1] > z) && x < (b[0] - a[0]) * (z - a[1]) / (b[1] - a[1]) + a[0]) c = !c; } return c; }
+function settlementAt(x, z) { for (const s of A.settlements) if (inPoly(x, z, s.boundary)) return s.name; return ""; }
+
+// ---------- layers
+const layers = {}, order = [], counts = {};
+function group(id, title, color, on, section, minZoom) { const g = L.layerGroup(); layers[id] = {g, title, color, on, section, minZoom: minZoom == null ? -9 : minZoom, want: on}; order.push(id); counts[id] = 0; return g; }
+function label(g, x, z, text, cls, minZoom, extra) { const m = L.marker(ll(x, z), {pane: "labels", interactive: false, keyboard: false, icon: L.divIcon({className: "", iconSize: [0, 0], html: `<div class="lbl ${cls}" ${extra || ""}>${esc(text)}</div>`})}); m._minZoom = minZoom == null ? -9 : minZoom; g.addLayer(m); return m; }
+function pin(x, z, color, glyph, ring) { return L.marker(ll(x, z), {icon: L.divIcon({className: "", iconSize: [0, 0], html: `<div class="pin${ring ? " ring" : ""}" style="background:${color};${ring ? "--ring:" + ring : ""}"><b>${glyph}</b></div>`})}); }
+const index = [];   // searchable things
+function reg(name, kind, x, z, open, zoom, color) { index.push({name, kind, x, z, open, zoom: zoom == null ? 1.5 : zoom, color: color || "#888"}); }
+function rows(o) { return "<table>" + Object.entries(o).filter(([, v]) => v !== "" && v != null && v !== false).map(([k, v]) => `<tr><td>${esc(k)}</td><td>${v}</td></tr>`).join("") + "</table>"; }
+function shot(id) { return VIEWS[id] ? VIEWS[id].map(f => `<img src="views/${f}" loading="lazy" onclick="zoomShot(this.src)">`).join("") : ""; }
+window.zoomShot = src => { const s = document.getElementById("shot"); s.querySelector("img").src = src; s.style.display = "flex"; };
+document.getElementById("shot").onclick = e => { e.currentTarget.style.display = "none"; };
+const VERD = {keep: "#188038", improve: "#1a73e8", move: "#e37400", merge: "#9334e6", repurpose: "#b06000", remove: "#d93025", add: "#0b8043"};
+function verdictHtml(id) { if (!PLAN || !PLAN.items[id]) return ""; const p = PLAN.items[id]; return `<div class="why"><span class="verdict" style="background:${VERD[p.verdict] || "#666"}">${esc(p.verdict)}</span> ${esc(p.note || "")}</div>`; }
+const at = (x, z) => `<span style="font-variant-numeric:tabular-nums">${(+x).toFixed(0)}, ${(+z).toFixed(0)}</span>`;
+
+// regions and unbuilt names
+const gReg = group("regions", "Region names", "#999", true, "Land");
+for (const r of A.regions) if (r.name !== "Imperius Sanctum") label(gReg, r.x, r.z, r.name, "reg");
+// level field
+const gLvl = group("levels", "Level map (zone difficulty)", "#7b3fa0", false, "Land");
+(function () {
+  const x0 = 1408, z0 = 2560, x1 = 3008, z1 = 3776, step = 8, w = (x1 - x0) / step, h = (z1 - z0) / step;
+  const cv = document.createElement("canvas"); cv.width = w; cv.height = h; const c = cv.getContext("2d"), im = c.createImageData(w, h);
+  const ramp = [[1, [86, 180, 233]], [3, [0, 158, 115]], [5, [240, 228, 66]], [8, [230, 159, 0]], [10, [213, 94, 0]], [12, [170, 30, 60]], [20, [80, 0, 80]]];
+  const col = l => { for (let i = 1; i < ramp.length; i++) if (l <= ramp[i][0]) { const a = ramp[i - 1], b = ramp[i], t = (l - a[0]) / (b[0] - a[0]); return a[1].map((v, k) => v + (b[1][k] - v) * t); } return ramp[ramp.length - 1][1]; };
+  for (let r = 0; r < h; r++) for (let q = 0; q < w; q++) { const x = x0 + q * step + 4, z = z0 + r * step + 4, e = heightAt(x, z), i = (r * w + q) * 4; if (e == null || e <= A.sea) { im.data[i + 3] = 0; continue; } const k = col(levelAt(x, z)); im.data[i] = k[0]; im.data[i + 1] = k[1]; im.data[i + 2] = k[2]; im.data[i + 3] = 120; }
+  c.putImageData(im, 0, 0);
+  gLvl.addLayer(L.imageOverlay(cv.toDataURL(), L.latLngBounds(ll(x0, z1), ll(x1, z0)), {pane: "areas", interactive: false}));
+  for (const a of A.level_anchors) { label(gLvl, a.x, a.z, "L" + a.level, "lvl"); counts.levels++; }
+})();
+// territories
+const gTer = group("territories", "Wildlife territories", "#4e9a31", false, "Land");
+const TK = {wild_open: "#8bc34a", wild_cover: "#2e7d32", farm_edge: "#d4a017", ruin_or_barrow: "#6d4c8f"};
+for (const t of A.territories) { const p = L.polygon(t.boundary.map(q => ll(q[0], q[1])), {pane: "areas", color: TK[t.kind] || "#4e9a31", weight: 2, dashArray: "6 5", fillOpacity: 0.13});
+  p.bindPopup(`<h3>${esc(nice(t.id))}</h3><div class="k">Wildlife territory · ${esc(nice(t.kind))}</div>` + rows({Habitat: esc(t.habitat), Hours: esc(t.hours), Populations: t.populations.map(esc).join("<br>")}));
+  gTer.addLayer(p); const c = p.getBounds().getCenter(); label(gTer, c.lng, -c.lat, nice(t.id), "terr"); counts.territories++; }
+// water
+const gWat = group("water", "Brooks, rivers, lakes", "#3d8fd1", true, "Land");
+function ellipse(e, opts) { const pts = []; for (let i = 0; i < 48; i++) { const a = i / 48 * 6.2832; pts.push(ll(e.center[0] + Math.cos(a) * e.rx, e.center[1] + Math.sin(a) * e.rz)); } return L.polygon(pts, opts); }
+const wOpt = {pane: "lines", color: "#3d8fd1", weight: 3, opacity: 0.9, interactive: false};
+gWat.addLayer(L.polyline(A.water.brook.map(p => ll(p[0], p[1])), wOpt)); gWat.addLayer(L.polyline(A.water.river.map(p => ll(p[0], p[1])), Object.assign({}, wOpt, {weight: 5})));
+gWat.addLayer(L.polyline(A.water.valley_river.map(p => ll(p[0], p[1])), wOpt));
+for (const c of A.water.runoff) gWat.addLayer(L.polyline(c.pts.map(p => ll(p[0], p[1])), Object.assign({}, wOpt, {weight: 2})));
+for (const s of A.water.spots) if (s.pts) gWat.addLayer(L.polyline(s.pts.map(p => ll(p[0], p[1])), Object.assign({}, wOpt, {weight: 2})));
+for (const e of [A.water.pond, A.water.tarn, A.water.plunge]) gWat.addLayer(ellipse(e, {pane: "areas", color: "#3d8fd1", weight: 1, fillColor: "#8cc5ea", fillOpacity: 0.75, interactive: false}));
+counts.water = 4 + A.water.runoff.length;
+// roads
+const gRoad = group("roads", "Roads and paths", "#b08a55", true, "Roads");
+const RW = {kings_road: 6, main: 5, street: 4, lane: 3, path: 2};
+function road(g, r, inTown) { const pts = r.pts.map(p => ll(p[0], p[1])), w = (RW[r.class] || 3) - (inTown ? 1 : 0), path = r.class === "path";
+  g.addLayer(L.polyline(pts, {pane: "lines", color: r.spine ? "#8a5a1c" : "#8d7a5f", weight: w + 2.5, opacity: 0.9, lineCap: "round", interactive: false}));
+  const top = L.polyline(pts, {pane: "lines", color: r.spine ? "#ffd27a" : (r.surface === "cobble" ? "#ececec" : "#fff6dc"), weight: w, lineCap: "round", dashArray: path ? "5 6" : null});
+  let len = 0; for (let i = 1; i < r.pts.length; i++) len += Math.hypot(r.pts[i][0] - r.pts[i - 1][0], r.pts[i][1] - r.pts[i - 1][1]);
+  top.bindPopup(`<h3>${esc(r.name || r.id)}</h3><div class="k">${inTown ? "Town street · " + esc(nice(r.town)) : "World road"} · ${esc(r.id)}</div>` + rows({Class: esc(nice(r.class)), Surface: esc(r.surface || ""), Width: (r.width || "") + " m", Length: len.toFixed(0) + " m", "Road spine": r.spine ? "yes (caravans, patrols, traders)" : ""}));
+  g.addLayer(top);
+  if (r.name && !inTown) { const m = r.pts[Math.floor(r.pts.length / 2)]; label(g, m[0], m[1], r.name, "road", 0.75); reg(r.name, "Road · " + r.id, m[0], m[1], () => top.openPopup(), 0.5, "#b08a55"); } }
+for (const r of A.roads) { road(gRoad, r, false); counts.roads++; }
+const gTRoad = group("town_roads", "Town streets", "#c9b48f", true, "Roads", -0.5);
+for (const r of A.town_roads) { road(gTRoad, r, true); counts.town_roads++; }
+const gTraf = group("traffic", "Caravan and patrol stops", "#00897b", false, "Roads");
+for (const s of A.traffic.stops) { const st = A.settlements.find(q => q.id === s.ref); const p = st ? st.pin : s.fallback; if (!p) continue;
+  const runs = A.traffic.caravans.filter(c => c.stops.includes(s.id)).map(c => "caravan " + nice(c.id)).concat(A.traffic.patrols.filter(c => c.stops.includes(s.id)).map(c => "patrol " + nice(c.id)));
+  gTraf.addLayer(L.circleMarker(ll(p[0], p[1]), {pane: "dots", radius: 9, color: "#00897b", weight: 3, fillOpacity: 0}).bindPopup(`<h3>${esc(nice(s.id))}</h3><div class="k">Road traffic stop</div>` + rows({Calls: runs.map(esc).join("<br>")}))); counts.traffic++; }
+
+// settlements
+const gSet = group("settlements", "Settlements", "#8d2b0b", true, "Settlements");
+const gZone = group("zones", "Town zones", "#c59f00", false, "Settlements", -0.5);
+const gBld = group("buildings", "Buildings", "#7a5c43", true, "Settlements", -0.25);
+const gFurn = group("town_props", "Stalls, stations, civic", "#9e8a6e", false, "Settlements", 1);
+const SK = {capital: "cap", town: "town", outpost: "out"};
+for (const s of A.settlements) {
+  const poly = L.polygon(s.boundary.map(q => ll(q[0], q[1])), {pane: "areas", color: "#8d2b0b", weight: 2, dashArray: "8 6", fillOpacity: 0.04});
+  const html = `<h3>${esc(s.name)}</h3><div class="k">${esc(nice(s.kind))} · level ${s.level}</div><div>${esc(s.desc)}</div>` + rows({People: s.people, Objects: s.objects, Roles: (s.roles || []).filter(Boolean).map(esc).join(", "), Outpost: s.outpost ? esc(s.outpost.pack + " (" + s.outpost.modules.join(", ") + ") on " + s.outpost.road) : "",
+    "Sells surplus": s.trade && s.trade.surplus ? s.trade.surplus.map(q => esc(q.replace("pallet/", ""))).join(", ") : "", Short: s.trade && s.trade.shortage ? s.trade.shortage.map(q => esc(q.replace("pallet/", ""))).join(", ") : "", "Fast travel": s.fast_travel ? "yes" : "no", Pin: at(s.pin[0], s.pin[1])}) + verdictHtml(s.id) + shot(s.id);
+  poly.bindPopup(html, {maxWidth: 380}); gSet.addLayer(poly);
+  label(gSet, s.pin[0], s.pin[1], s.name, SK[s.kind] || "town"); counts.settlements++;
+  reg(s.name, nice(s.kind), s.pin[0], s.pin[1], () => poly.openPopup(ll(s.pin[0], s.pin[1])), s.kind === "outpost" ? 2 : 0.75, "#8d2b0b");
+}
+const ZC = {square: "#c9a227", residential: "#b7693c", craft: "#7f6a55", farm: "#d9b44a", temple: "#7b6fd0", inn_yard: "#c0784a", green: "#5ea03c", camp: "#8a7a3a", edge: "#999", road_zone: "#b0a090"};
+for (const z of A.zones) { if (!z.poly) continue; gZone.addLayer(L.polygon(z.poly.map(q => ll(q[0], q[1])), {pane: "areas", color: ZC[z.type] || "#888", weight: 1.5, fillOpacity: 0.28}).bindPopup(`<h3>${esc(nice(z.type))} zone</h3><div class="k">${esc(nice(z.town))} · ${esc(z.id)}</div>`)); counts.zones++; }
+function rect(b, w, d) { const y = (b.yaw || 0) * Math.PI / 180, c = Math.cos(y), s = Math.sin(y); return [[-w / 2, -d / 2], [w / 2, -d / 2], [w / 2, d / 2], [-w / 2, d / 2]].map(([lx, lz]) => ll(b.x + lx * c + lz * s, b.z - lx * s + lz * c)); }
+const BC = e => /chapel|church|temple/.test(e) ? "#6f63c9" : /tavern|inn/.test(e) ? "#c0563a" : /smith|workshop|lodge|barn|stable|press|mill|depot|customs|waystation/.test(e) ? "#7a6a58" : /court|jail|keep|spital/.test(e) ? "#40618f" : "#a9845c";
+const BSZ = e => /great_barn/.test(e) ? [14, 9] : /chapel|church/.test(e) ? [9, 16] : /tavern|outpost/.test(e) ? [12, 10] : /townhouse|court/.test(e) ? [7, 8] : /stable|smithy|lodge/.test(e) ? [8, 7] : [6, 5.5];
+for (const b of A.buildings) { const [w, d] = b.fp || BSZ(b.entry), nm = b.name || nice(b.entry.split("/")[1].replace(/_\w?\d*$/, "").replace(/^oat_|^wg_/, ""));
+  const p = L.polygon(rect(b, w, d), {pane: "shapes", color: "#4a3626", weight: 1, fillColor: BC(b.entry), fillOpacity: 0.85});
+  p.bindPopup(`<h3>${esc(nm)}</h3><div class="k">Building · ${esc(nice(b.town))} · ${esc(b.id)}</div>` + rows({Model: esc(b.entry), Role: esc(b.role || ""), At: at(b.x, b.z)}));
+  gBld.addLayer(p); counts.buildings++; if (b.name || !/cottage|house|palisade/.test(b.entry)) { label(gBld, b.x, b.z, nm, "bld", 2.25); reg(nm, "Building · " + nice(b.town), b.x, b.z, () => p.openPopup(), 3, "#7a5c43"); } }
+for (const w of A.walls) { if (w.pts) gBld.addLayer(L.polyline(w.pts.map(q => ll(q[0], q[1])), {pane: "shapes", color: "#55504a", weight: 3, interactive: false})); else gBld.addLayer(L.circleMarker(ll(w.x, w.z), {pane: "shapes", radius: 2, color: "#6b4a2a", weight: 1, fillOpacity: 1, interactive: false})); }
+for (const b of A.town_props) { gFurn.addLayer(L.circleMarker(ll(b.x, b.z), {pane: "dots", radius: 4, color: "#fff", weight: 1, fillColor: b.cat === "station" ? "#00838f" : b.cat === "stall" ? "#c2185b" : "#9e8a6e", fillOpacity: 1}).bindPopup(`<h3>${esc(b.name || nice(b.entry.split("/")[1]))}</h3><div class="k">${esc(nice(b.cat))} · ${esc(nice(b.town))} · ${esc(b.id)}</div>`)); counts.town_props++; }
+const gSite = group("sites", "Named but unbuilt (old generator sites)", "#9e9e9e", true, "Settlements");
+for (const s of A.sites) { if (s.built) continue; const m = L.circle(ll(s.x, s.z), {pane: "areas", radius: s.r, color: "#888", weight: 1.5, dashArray: "3 5", fillOpacity: 0.05});
+  m.bindPopup(`<h3>${esc(s.name)}</h3><div class="k">Unbuilt site · ${esc(nice(s.kind))} · ${esc(nice(s.zone))}</div><div>The old world generator's place name. Nothing stands here in the game today; the land is free.</div>` + rows({At: at(s.x, s.z), Radius: s.r + " m"}));
+  gSite.addLayer(m); label(gSite, s.x, s.z, s.name + " (unbuilt)", "site", -1.5); counts.sites++; reg(s.name + " (unbuilt site)", nice(s.kind), s.x, s.z, () => m.openPopup(), 0, "#9e9e9e"); }
+
+// POIs
+const PK = {enemy_camp: ["Enemy camps", "#c62828", "⚔", true], patrol: ["Enemy patrols", "#e57373", "➤", true], farmstead: ["Farmsteads", "#a1887f", "F", true], farmstead_orchard: ["Farmsteads", "#a1887f", "F", true],
+  dungeon_entrance: ["Dungeon entrances (POI rows)", "#4a148c", "D", false], quarry: ["Works: quarry, pier", "#607d8b", "Q", true], fishing_shack: ["Works: quarry, pier", "#607d8b", "P", true],
+  abandoned_tower: ["Ruins, shrines, graves", "#5d4037", "R", true], wayshrine: ["Ruins, shrines, graves", "#5d4037", "S", true], graveyard: ["Ruins, shrines, graves", "#5d4037", "G", true],
+  camp_spot: ["Traveller camps", "#f9a825", "C", true], predator_den: ["Dens and game trails", "#2e7d32", "W", true], game_route: ["Dens and game trails", "#2e7d32", "T", true], tourney_arena: ["Venues", "#ad1457", "A", true]};
+const FAC = {bandit: "#b71c1c", goblins: "#558b2f", orcs: "#33691e", trolls: "#4e342e", undead: "#455a64", mossfallen: "#00695c"};
+const poiLayer = {};
+for (const p of A.pois) { const k = PK[p.kind] || ["Other places", "#757575", "?", true], id = "poi_" + k[0];
+  if (!poiLayer[id]) poiLayer[id] = group(id, k[0], k[1], k[3], "Places");
+  const g = poiLayer[id], col = p.kind === "enemy_camp" || p.kind === "patrol" ? (FAC[p.faction] || k[1]) : k[1], pl = PLAN && PLAN.items[p.id];
+  const m = pin(p.x, p.z, col, k[2], pl ? VERD[pl.verdict] : null);
+  const html = `<h3>${esc(p.name)}</h3><div class="k">${esc(nice(p.kind))}${p.faction ? " · " + esc(nice(p.faction)) : ""} · level ${p.level}</div>` + rows({Guards: p.garrison ? p.garrison + " posted" + (p.respawn ? " (back at " + esc(p.respawn.replace(/_/g, " ")) + ")" : "") : (p.pool ? "roster pool" : ""), Who: p.members.slice(0, 8).map(esc).join("<br>"), Radius: p.r + " m", Tags: p.tags.map(esc).join(", "), Dressing: p.dressing ? p.dressing + " placed props" : "", "On player map": p.map_visible === false ? "hidden" : "", Id: esc(p.id), At: at(p.x, p.z)}) + verdictHtml(p.id) + shot(p.id);
+  m.bindPopup(html, {maxWidth: 380, offset: [0, -18]}); g.addLayer(m);
+  const c = L.circle(ll(p.x, p.z), {pane: "areas", radius: p.r, color: col, weight: 1, fillOpacity: 0.12, interactive: false}); c._minZoom = 0; g.addLayer(c);
+  label(g, p.x, p.z, p.name, "poi", 0.5); counts[id]++; reg(p.name, nice(p.kind) + (p.faction ? " · " + nice(p.faction) : ""), p.x, p.z, () => m.openPopup(), 2.25, col); p._open = () => m.openPopup(); }
+const gDoor = group("doors", "Dungeons and venues (doors)", "#4a148c", true, "Places");
+for (const d of A.doors) { const m = pin(d.x, d.z, d.main ? "#4a148c" : "#8e6bb5", d.kind === "world" ? "V" : "D");
+  m.bindPopup(`<h3>${esc(d.name)}</h3><div class="k">${d.kind === "world" ? "Venue door" : "Dungeon door"} · ${esc(d.id)}</div>` + rows({"Co-op": d.coop == null ? "" : (d.coop ? "yes" : "single player"), "On death": esc(d.death || ""), Mood: esc(nice(d.mood || "")), At: at(d.x, d.z)}) + verdictHtml(d.id) + shot(d.id), {maxWidth: 380, offset: [0, -18]});
+  gDoor.addLayer(m); label(gDoor, d.x, d.z, d.name, "poi", 0); counts.doors++; reg(d.name, "Dungeon door", d.x, d.z, () => m.openPopup(), 2.25, "#4a148c"); }
+const gFeat = group("features", "Landmarks and natural features", "#1f5f7a", true, "Places");
+for (const f of A.features) { const m = L.circleMarker(ll(f.x, f.z), {pane: "dots", radius: 5, color: "#fff", weight: 1.5, fillColor: "#1f5f7a", fillOpacity: 1}).bindPopup(`<h3>${esc(f.name)}</h3><div class="k">Landmark</div><div>${esc(f.note)}</div>` + rows({At: at(f.x, f.z)}) + shot("feat_" + f.name.toLowerCase().replace(/[^a-z]+/g, "_")), {maxWidth: 380});
+  gFeat.addLayer(m); label(gFeat, f.x, f.z, f.name, "feat", -1, 'style="transform:translate(-50%, 8px)"'); counts.features++; reg(f.name, "Landmark", f.x, f.z, () => m.openPopup(), 1.5, "#1f5f7a"); }
+const gChest = group("chests", "Loot containers", "#f4b400", false, "Places", 0);
+for (const c of A.chests) { gChest.addLayer(L.circleMarker(ll(c.x, c.z), {pane: "dots", radius: 5, color: "#5d4300", weight: 1.5, fillColor: "#f4b400", fillOpacity: 1}).bindPopup(`<h3>${esc(c.name || nice(c.id.split("/").slice(-2).join(" ")))}</h3><div class="k">Loot container</div>` + rows({Loot: esc(c.loot), Lock: c.lock, Refill: esc(c.refill || ""), At: at(c.x, c.z)}))); counts.chests++; }
+const gEnc = group("encounter_props", "Encounter set pieces", "#ff7043", false, "Places", 1);
+for (const c of A.encounter_props) { gEnc.addLayer(L.circleMarker(ll(c.x, c.z), {pane: "dots", radius: 3.5, color: "#fff", weight: 1, fillColor: "#ff7043", fillOpacity: 1}).bindTooltip(esc(c.name))); counts.encounter_props++; }
+
+// wildlife and gathering
+const gHerd = group("herds", "Wildlife herds and packs", "#2e7d32", false, "Wildlife and gathering");
+const PRED = /wolf|bear|sabertooth|troll|cat|shark|drake|wyvern/;
+for (const h of A.herds) { if (h.x == null) continue; const pr = PRED.test(h.species), bird = /condor|eagle/.test(h.species);
+  gHerd.addLayer(L.circleMarker(ll(h.x, h.z), {pane: "dots", radius: 6, color: "#fff", weight: 1.5, fillColor: pr ? "#c62828" : bird ? "#6d4c41" : "#43a047", fillOpacity: 0.95}).bindPopup(`<h3>${esc(nice(h.species))}</h3><div class="k">${pr ? "Predators" : bird ? "Birds" : "Grazers"} · ${esc(h.id)}</div>` + rows({Members: h.members.map(esc).join("<br>"), At: at(h.x, h.z)}))); counts.herds++; }
+const gOre = group("ores", "Ore nodes", "#546e7a", false, "Wildlife and gathering", -0.5);
+const OC = {stone: "#9e9e9e", iron: "#8d5a3b", coal: "#263238", starsteel: "#4fc3f7", orichalcum: "#ffb300", gold_coins: "#ffd600"};
+for (const o of A.ores) { gOre.addLayer(L.circleMarker(ll(o.x, o.z), {pane: "dots", radius: o.size === "large" ? 4.5 : o.size === "medium" ? 3.5 : 2.5, color: "#fff", weight: 0.8, fillColor: OC[o.ore] || "#777", fillOpacity: 1}).bindTooltip(esc(nice(o.ore) + " · " + o.size))); counts.ores++; }
+const gHerb = group("herbs", "Herb zones", "#7cb342", false, "Wildlife and gathering");
+for (const h of A.herbs) for (const z of h.zones) { gHerb.addLayer(L.circle(ll(z[0], z[1]), {pane: "areas", radius: z[3], color: "#558b2f", weight: 1.5, dashArray: "2 5", fillOpacity: 0.06}).bindPopup(`<h3>${esc(h.name)}</h3><div class="k">Herb zone</div>` + rows({Nodes: h.count + " across its zones", Ring: z[2] + " to " + z[3] + " m", At: at(z[0], z[1])}))); label(gHerb, z[0], z[1], h.name, "site"); counts.herbs++; }
+const gSer = group("serengeti_props", "Loose wild scenery (carcasses, bones)", "#8d6e63", false, "Wildlife and gathering", 0);
+for (const p of A.serengeti_props) { gSer.addLayer(L.circleMarker(ll(p.x, p.z), {pane: "dots", radius: 3, color: "#fff", weight: 0.8, fillColor: "#8d6e63", fillOpacity: 1}).bindTooltip(esc(nice(p.model)))); counts.serengeti_props++; }
+
+// grid
+const gGrid = group("grid", "256 m grid", "#444", false, "Tools");
+for (let x = W[0]; x <= W[2]; x += 256) gGrid.addLayer(L.polyline([ll(x, W[1]), ll(x, W[3])], {pane: "lines", color: "#000", weight: 1, opacity: 0.25, interactive: false}));
+for (let z = W[1]; z <= W[3]; z += 256) gGrid.addLayer(L.polyline([ll(W[0], z), ll(W[2], z)], {pane: "lines", color: "#000", weight: 1, opacity: 0.25, interactive: false}));
+for (let x = W[0]; x < W[2]; x += 256) for (let z = W[1]; z < W[3]; z += 256) label(gGrid, x, z, x + ", " + z, "grid", -1.5);
+
+// proposal layer
+if (PLAN) {
+  document.getElementById("tabplan").style.display = "";
+  const gPlan = group("plan", "Proposal: moves and new places", "#e37400", true, "Proposal");
+  for (const [id, p] of Object.entries(PLAN.items)) {
+    const src = A.pois.find(q => q.id === id) || (A.settlements.find(q => q.id === id) && {x: A.settlements.find(q => q.id === id).pin[0], z: A.settlements.find(q => q.id === id).pin[1]}) || A.doors.find(q => q.id === id);
+    if (p.to && src) { gPlan.addLayer(L.polyline([ll(src.x, src.z), ll(p.to[0], p.to[1])], {pane: "lines", color: VERD[p.verdict] || "#e37400", weight: 3, dashArray: "8 6"})); gPlan.addLayer(L.circleMarker(ll(p.to[0], p.to[1]), {pane: "dots", radius: 7, color: VERD[p.verdict] || "#e37400", weight: 3, fillColor: "#fff", fillOpacity: 1}).bindPopup(`<h3>${esc(p.name || id)}</h3><div class="k">Proposed new position</div>` + verdictHtml(id))); counts.plan++; }
+  }
+  for (const n of PLAN.new || []) { const m = pin(n.x, n.z, VERD.add, "+"); m.bindPopup(`<h3>${esc(n.name)}</h3><div class="k">Proposed · ${esc(n.kind || "")}</div><div class="why">${esc(n.note || "")}</div>`, {offset: [0, -18]}); gPlan.addLayer(m); label(gPlan, n.x, n.z, n.name, "poi", -0.5); counts.plan++; reg(n.name + " (proposed)", n.kind || "Proposed", n.x, n.z, () => m.openPopup(), 1.5, VERD.add); }
+  for (const a of PLAN.areas || []) { const p = L.polygon(a.poly.map(q => ll(q[0], q[1])), {pane: "areas", color: a.color || "#e37400", weight: 2.5, dashArray: "10 6", fillOpacity: 0.1}).bindPopup(`<h3>${esc(a.name)}</h3><div class="why">${esc(a.note || "")}</div>`); gPlan.addLayer(p); const c = p.getBounds().getCenter(); label(gPlan, c.lng, -c.lat, a.name, "terr", -2, `style="color:${a.color || "#e37400"}"`); counts.plan++; }
+  const by = {}; for (const [id, p] of Object.entries(PLAN.items)) (by[p.verdict] = by[p.verdict] || []).push([id, p]);
+  let h = `<div style="padding:4px 16px 8px">${esc(PLAN.summary || "")}</div>`;
+  for (const v of ["keep", "improve", "move", "merge", "repurpose", "remove"]) { if (!by[v]) continue; h += `<h4><span class="verdict" style="background:${VERD[v]}">${v}</span> ${by[v].length}</h4>`; for (const [id, p] of by[v]) h += `<div class="place" data-id="${esc(id)}"><span>${esc(p.name || id)}</span></div>`; }
+  if ((PLAN.new || []).length) { h += `<h4><span class="verdict" style="background:${VERD.add}">add</span> ${PLAN.new.length}</h4>`; for (const n of PLAN.new) h += `<div class="place" data-xz="${n.x},${n.z}"><span>${esc(n.name)}</span></div>`; }
+  const el = document.getElementById("plan"); el.innerHTML = h;
+  el.onclick = e => { const d = e.target.closest(".place"); if (!d) return; if (d.dataset.xz) { const [x, z] = d.dataset.xz.split(",").map(Number); map.flyTo(ll(x, z), 1.5); return; } const hit = index.find(q => q._id === d.dataset.id) || index.find(q => q.name === (PLAN.items[d.dataset.id].name || "")); const p = A.pois.find(q => q.id === d.dataset.id); if (p) { map.flyTo(ll(p.x, p.z), 2); setTimeout(p._open, 700); } else if (hit) go(hit); };
+}
+
+// ---------- layer panel, zoom-dependent visibility
+const panel = document.getElementById("layers"); let sec = "";
+for (const id of order) { const l = layers[id]; if (l.section !== sec) { sec = l.section; panel.insertAdjacentHTML("beforeend", `<h4>${esc(sec)}</h4>`); }
+  panel.insertAdjacentHTML("beforeend", `<label class="lay"><input type="checkbox" data-l="${esc(id)}" ${l.on ? "checked" : ""}><span class="sw" style="background:${l.color}"></span><span>${esc(l.title)}</span><span class="n">${counts[id] || ""}</span></label>`); }
+panel.insertAdjacentHTML("beforeend", `<h4>Camp colours</h4><div class="legend">${Object.entries(FAC).map(([k, v]) => `<span><span class="dot" style="background:${v}"></span> ${nice(k)}</span>`).join("")}</div>`);
+panel.onchange = e => { const id = e.target.dataset.l; if (!id) return; layers[id].want = e.target.checked; refresh(); };
+function refresh() { const z = map.getZoom();
+  for (const id of order) { const l = layers[id], show = l.want && z >= l.minZoom; if (show && !map.hasLayer(l.g)) map.addLayer(l.g); if (!show && map.hasLayer(l.g)) map.removeLayer(l.g);
+    if (show) l.g.eachLayer(m => { if (m._minZoom == null) return; const el = m.getElement ? m.getElement() : null; const vis = z >= m._minZoom; if (el) el.style.display = vis ? "" : "none"; else if (m.setStyle) m.setStyle({opacity: vis ? 1 : 0, fillOpacity: vis ? 0.12 : 0}); }); }
+  const span = 100 / Math.pow(2, z); let m = [5, 10, 25, 50, 100, 250, 500, 1000].find(v => v * Math.pow(2, z) >= 60) || 1000; document.getElementById("scl").textContent = m >= 1000 ? m / 1000 + " km" : m + " m"; document.getElementById("scb").style.width = m * Math.pow(2, z) + "px";
+}
+map.on("zoomend layeradd", refresh);
+
+// ---------- places list and search
+const pl = document.getElementById("places");
+(function () { let h = "<h4>Settlements</h4>";
+  for (const s of A.settlements) h += `<div class="place" data-n="${esc(s.name)}"><span class="dot" style="background:#8d2b0b"></span><span>${esc(s.name)}</span><small>${esc(s.kind)} · L${s.level}</small></div>`;
+  const by = {}; for (const p of A.pois) (by[(PK[p.kind] || ["Other places"])[0]] = by[(PK[p.kind] || ["Other places"])[0]] || []).push(p);
+  for (const [k, list] of Object.entries(by)) { h += `<h4>${esc(k)} · ${list.length}</h4>`; for (const p of list.sort((a, b) => a.level - b.level)) h += `<div class="place" data-n="${esc(p.name)}"><span class="dot" style="background:${FAC[p.faction] || (PK[p.kind] || [0, "#777"])[1]}"></span><span>${esc(p.name)}</span><small>${p.faction ? esc(p.faction) + " · " : ""}L${p.level}</small></div>`; }
+  h += "<h4>Dungeons and venues</h4>"; for (const d of A.doors) h += `<div class="place" data-n="${esc(d.name)}"><span class="dot" style="background:#4a148c"></span><span>${esc(d.name)}</span></div>`;
+  h += "<h4>Landmarks</h4>"; for (const f of A.features) h += `<div class="place" data-n="${esc(f.name)}"><span class="dot" style="background:#1f5f7a"></span><span>${esc(f.name)}</span></div>`;
+  pl.innerHTML = h; })();
+function go(hit) { map.flyTo(ll(hit.x, hit.z), Math.max(map.getZoom(), hit.zoom), {duration: 0.6}); setTimeout(() => { refresh(); hit.open && hit.open(); }, 750); }
+pl.onclick = e => { const d = e.target.closest(".place"); if (!d) return; const hit = index.find(q => q.name === d.dataset.n); if (hit) go(hit); };
+const q = document.getElementById("q"), res = document.getElementById("results");
+let shownHits = [];
+function search() { const t = q.value.trim().toLowerCase(); if (!t) { res.style.display = "none"; return; }
+  const m = t.match(/^(-?\d+(?:\.\d+)?)[ ,]+(-?\d+(?:\.\d+)?)$/); shownHits = index.concat(window.MV ? MV.hits() : []).filter(i => (i.name + " " + i.kind).toLowerCase().includes(t)).slice(0, 40);
+  res.innerHTML = (m ? `<div data-xz="${m[1]},${m[2]}"><span>Go to x ${m[1]}, z ${m[2]}</span></div>` : "") + shownHits.map((h, i) => `<div data-i="${i}"><span class="dot" style="background:${h.color}"></span><span>${esc(h.name)}</span><small>${esc(h.kind)}</small></div>`).join("") || '<div><small>No place by that name</small></div>'; res.style.display = "block"; }
+q.oninput = search; q.onfocus = search;
+q.onkeydown = e => { if (e.key === "Enter") { const f = res.querySelector("div[data-i], div[data-xz]"); if (f) f.click(); } if (e.key === "Escape") { q.value = ""; search(); } };
+res.onclick = e => { const d = e.target.closest("div"); if (!d) return; if (d.dataset.xz) { const [x, z] = d.dataset.xz.split(",").map(Number); map.flyTo(ll(x, z), 2); L.popup().setLatLng(ll(x, z)).setContent(here(x, z)).openOn(map); } else if (d.dataset.i) go(shownHits[+d.dataset.i]); res.style.display = "none"; };
+document.getElementById("qx").onclick = () => { q.value = ""; search(); q.focus(); };
+for (const b of document.querySelectorAll("#tabs button[data-p]")) b.onclick = () => { document.querySelectorAll("#tabs button").forEach(x => x.classList.remove("on")); document.querySelectorAll(".pane").forEach(x => x.classList.remove("on")); b.classList.add("on"); document.getElementById(b.dataset.p).classList.add("on"); };
+document.getElementById("fold").onclick = e => { const s = document.getElementById("side"), f = s.dataset.f === "1"; s.dataset.f = f ? "" : "1"; document.querySelectorAll(".pane").forEach(x => x.style.display = f ? "" : "none"); e.target.textContent = f ? "▾" : "▸"; };
+
+// ---------- base switch, tools, readout
+const bmap = document.getElementById("bmap"), bsat = document.getElementById("bsat");
+bmap.style.backgroundImage = "url(tiles/terrain/-2/1_3.jpg)"; bsat.style.backgroundImage = "url(tiles/sat/-1/3_6.jpg)";
+function base(s) { if (s) map.addLayer(sat); else map.removeLayer(sat); bsat.classList.toggle("on", s); bmap.classList.toggle("on", !s); document.body.classList.toggle("sat", s); hash(); }
+bmap.onclick = () => base(false); bsat.onclick = () => base(true);
+document.getElementById("zin").onclick = () => map.zoomIn(1); document.getElementById("zout").onclick = () => map.zoomOut(1);
+const HOME = L.latLngBounds(ll(1440, 3720), ll(2960, 2680));
+const PAD = {paddingTopLeft: [385, 10], paddingBottomRight: [10, 10]};
+document.getElementById("home").onclick = () => map.flyToBounds(HOME, PAD);
+function here(x, z) { const e = heightAt(x, z), land = e != null && e > A.sea, s = settlementAt(x, z);
+  return `<h3>${s ? esc(s) : land ? "Open land" : "Sea"}</h3>` + rows({Position: `x ${x.toFixed(1)}, z ${z.toFixed(1)}`, Elevation: e == null ? "" : e.toFixed(1) + " m" + (land ? " (" + (e - A.sea).toFixed(1) + " m above the sea)" : ""), "Zone level": land ? levelAt(x, z) + " (nearest anchor: " + esc(zoneAt(x, z)) + ")" : "", "Nearest place": nearest(x, z)}); }
+function nearest(x, z) { let b = null, bd = 1e9; for (const i of index) { if (i.kind.startsWith("Road") || i.kind.startsWith("Building")) continue; const d = Math.hypot(i.x - x, i.z - z); if (d < bd) { bd = d; b = i; } } return b ? esc(b.name) + " · " + bd.toFixed(0) + " m" : ""; }
+const read = document.getElementById("read");
+map.on("mousemove", e => { const x = e.latlng.lng, z = -e.latlng.lat, h = heightAt(x, z), land = h != null && h > A.sea; read.textContent = `x ${x.toFixed(0)}  z ${z.toFixed(0)}` + (h == null ? "" : `  ·  ${h.toFixed(0)} m`) + (land ? `  ·  level ${levelAt(x, z)}` : "") + (settlementAt(x, z) ? "  ·  " + settlementAt(x, z) : ""); });
+let measuring = false, mpts = [], mline = null, mdots = L.layerGroup().addTo(map);
+const msg = document.getElementById("msg");
+function mshow() { let d = 0; for (let i = 1; i < mpts.length; i++) d += Math.hypot(mpts[i][0] - mpts[i - 1][0], mpts[i][1] - mpts[i - 1][1]); if (mline) map.removeLayer(mline); mline = L.polyline(mpts.map(p => ll(p[0], p[1])), {color: "#1a73e8", weight: 3, dashArray: "6 6", interactive: false}).addTo(map);
+  msg.style.display = "block"; msg.textContent = mpts.length < 2 ? "Click along a route. Double-click to finish." : `${d.toFixed(0)} m  ·  walk ${(d / 1.4 / 60).toFixed(1)} min  ·  run ${(d / 5.5 / 60).toFixed(1)} min  ·  gallop ${(d / 9 / 60).toFixed(1)} min`; }
+document.getElementById("measure").onclick = e => { measuring = !measuring; e.currentTarget.classList.toggle("on", measuring); mpts = []; mdots.clearLayers(); if (mline) { map.removeLayer(mline); mline = null; } msg.style.display = measuring ? "block" : "none"; msg.textContent = "Click along a route. Double-click to finish."; map.getContainer().style.cursor = measuring ? "crosshair" : ""; };
+map.on("click", e => { const x = e.latlng.lng, z = -e.latlng.lat; if (measuring) { mpts.push([x, z]); mdots.addLayer(L.circleMarker(e.latlng, {radius: 4, color: "#1a73e8", fillColor: "#fff", fillOpacity: 1, weight: 2, interactive: false})); mshow(); return; } res.style.display = "none"; });
+map.on("dblclick", e => { if (measuring) { measuring = false; document.getElementById("measure").classList.remove("on"); map.getContainer().style.cursor = ""; } else if (!(window.MV && MV.busy())) L.popup().setLatLng(e.latlng).setContent(here(e.latlng.lng, -e.latlng.lat)).openOn(map); });
+map.on("contextmenu", e => { L.popup().setLatLng(e.latlng).setContent(here(e.latlng.lng, -e.latlng.lat)).openOn(map); });
+function hash() { const c = map.getCenter(); history.replaceState(null, "", `#${c.lng.toFixed(0)},${(-c.lat).toFixed(0)},${map.getZoom().toFixed(2)}${map.hasLayer(sat) ? ",sat" : ""}${window.MVTAIL || ""}`); }
+map.on("moveend", hash);
+(function () { const m = HASH0.slice(1).split("&")[0].split(","); if (m.length >= 3 && m.every((v, i) => i > 2 || !isNaN(+v))) { map.setView(ll(+m[0], +m[1]), +m[2]); if (m[3] === "sat") base(true); } else map.fitBounds(HOME, PAD); refresh(); })();
+</script>
+<script src="myviews.js"></script>
+</body>
+</html>
