@@ -1,0 +1,51 @@
+{
+  "id": "golf-war",
+  "title": "The Golf War",
+  "badge": "Playtest",
+  "tagline": "Tee off. Fight your way to the ball. Try to make par.",
+  "description": "Play solo or bring a squad of up to eight golfers. Pick a uniform at the clubhouse, then take on 9 or 18 holes across historic battlefields. Drive a cart through the trenches, revive your friends, and put out the fairway fires before your next swing. This Windows playtest includes developer settings.",
+  "accent": "#ffc584",
+  "accent_ink": "#17242a",
+  "wordmark": {
+    "family": "Bahnschrift, Segoe UI, sans-serif",
+    "weight": 700,
+    "size": 56,
+    "tracking": "0.015em",
+    "uppercase": true
+  },
+  "releases": {
+    "source": "github",
+    "repo": "ashcroft-labs/playtest",
+    "asset_exact": "TheGolfWar-Windows.zip",
+    "tag_prefix": "golf-war-",
+    "manifest": "game-build.json",
+    "auto_update": true
+  },
+  "package": {
+    "required": [
+      "TheGolfWar.exe"
+    ],
+    "executable": "TheGolfWar.exe"
+  },
+  "art": {
+    "tile": "tile.jpg",
+    "shots": [
+      "shot-1.jpg",
+      "shot-2.jpg",
+      "shot-3.jpg",
+      "shot-4.jpg",
+      "shot-5.jpg",
+      "shot-6.jpg"
+    ],
+    "day": [
+      1,
+      2,
+      5
+    ],
+    "night": [
+      3,
+      4,
+      6
+    ]
+  }
+}
